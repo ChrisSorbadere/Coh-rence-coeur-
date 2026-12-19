@@ -1,5 +1,5 @@
-const CACHE='coherence-v3';
-const ASSETS=['./','./index.html','./manifest.webmanifest','./icon-192.png','./icon-512.png','./icon-512-maskable.png'];
+const CACHE='coherence-v4';
+const ASSETS=['./','./index.html','./manifest.webmanifest','./icon-192.png','./icon-512.png','./icon-512-maskable.png','./maj.js','./capacitor.js'];
 
 self.addEventListener('install',e=>{
   self.skipWaiting();
@@ -16,6 +16,8 @@ self.addEventListener('message',e=>{ if(e.data==='skipWaiting') self.skipWaiting
 self.addEventListener('fetch',e=>{
   const req=e.request;
   if(req.method!=='GET') return;
+  const url=new URL(req.url);
+  if(url.origin!==location.origin || url.pathname.endsWith('/version.json')) return; // réseau seul
   const isHTML = req.mode==='navigate' || (req.headers.get('accept')||'').includes('text/html');
   if(isHTML){
     // réseau d'abord : on voit toujours la dernière version en ligne

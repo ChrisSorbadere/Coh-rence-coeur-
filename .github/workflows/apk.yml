@@ -1,0 +1,88 @@
+name: Construire l'APK
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'android/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'capacitor.config.json'
+      - '.github/workflows/apk.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Dépendances Capacitor
+        run: npm ci
+
+      - name: Copier l'appli web dans le projet Android
+        run: |
+          npm run www
+          npx cap sync android
+
+      - name: Numéro de version
+        run: |
+          V=$(node -p "require('./version.json').version")
+          sed -i "s/versionCode [0-9]*/versionCode ${{ github.run_number }}/" android/app/build.gradle
+          sed -i "s/versionName \"[^\"]*\"/versionName \"$V\"/" android/app/build.gradle
+          echo "APP_VERSION=$V" >> $GITHUB_ENV
+
+      - name: Clé de signature (secrets GitHub)
+        env:
+          KS: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KP: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KS" ] || [ -z "$KP" ]; then
+            echo "::error::Secrets ANDROID_KEYSTORE_BASE64 et ANDROID_KEYSTORE_PASSWORD manquants (Settings › Secrets and variables › Actions)"
+            exit 1
+          fi
+          printf '%s' "$KS" | tr -d ' \r\n\t' | base64 -d > android/app/release.jks
+          if ! keytool -list -v -keystore android/app/release.jks -storepass "$KP" | grep -E "Alias|SHA256:"; then
+            echo "::error::Clé illisible : vérifie les deux secrets (valeur base64 complète, bon mot de passe)"
+            exit 1
+          fi
+
+      - name: Compiler l'APK signé
+        working-directory: android
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          set -o pipefail
+          if ! ./gradlew --no-daemon assembleRelease 2>&1 | tee build.log; then
+            grep -E -A2 "error:|What went wrong|Exception" build.log | grep -v "^> Task" | head -60 | while IFS= read -r l; do echo "::error::$l"; done
+            exit 1
+          fi
+          cp app/build/outputs/apk/release/app-release.apk ../Coherence-${APP_VERSION}-b${{ github.run_number }}.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Coherence-apk
+          path: Coherence-*.apk
+
+      - name: Publier dans « Releases »
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ env.APP_VERSION }}-b${{ github.run_number }}
+          name: Cohérence ${{ env.APP_VERSION }} (build ${{ github.run_number }})
+          body: |
+            Installation : sur le téléphone, ouvre le fichier .apk ci-dessous, puis autorise l'installation. À installer une seule fois : les mises à jour suivantes se font dans l'appli (bouton « Rechercher une mise à jour »).
+          files: Coherence-*.apk
+          make_latest: true

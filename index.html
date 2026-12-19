@@ -289,8 +289,10 @@
 
 </div>
 
+<script src="./capacitor.js"></script>
 <script>
 "use strict";
+window.APP_VERSION='1.0.0';
 const $=s=>document.querySelector(s);
 const LS='cc_settings_v2', HK='cc_history_v1';
 
@@ -497,8 +499,12 @@ function previewGuide(){                    // aperçu : deux vagues (inspir pui
 
 /* ---------- wake lock ---------- */
 let wl=null;
-async function reqWake(){ if(!S.wake||!('wakeLock'in navigator))return; try{wl=await navigator.wakeLock.request('screen')}catch(e){} }
-function relWake(){ try{wl&&wl.release();wl=null}catch(e){} }
+const NATIF=!!(window.Capacitor&&Capacitor.isNativePlatform&&Capacitor.isNativePlatform());
+const KA=(NATIF&&Capacitor.isPluginAvailable&&Capacitor.isPluginAvailable('KeepAwake'))?Capacitor.registerPlugin('KeepAwake'):null;
+async function reqWake(){ if(!S.wake)return;
+  if(KA){ try{ await KA.keepAwake(); return; }catch(e){} }
+  if(!('wakeLock'in navigator))return; try{wl=await navigator.wakeLock.request('screen')}catch(e){} }
+function relWake(){ if(KA){ KA.allowSleep().catch(()=>{}); } try{wl&&wl.release();wl=null}catch(e){} }
 document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible'&&running&&!paused) reqWake(); });
 
 /* ---------- moteur de séance ---------- */
@@ -633,7 +639,7 @@ $('#fsBtn').onclick=()=>{ const d=document.documentElement;
   else { (document.exitFullscreen||document.webkitExitFullscreen||(()=>{})).call(document); } };
 
 /* ---------- PWA ---------- */
-if('serviceWorker'in navigator){
+if('serviceWorker'in navigator && !NATIF){
   window.addEventListener('load',()=>{
     const hadController=!!navigator.serviceWorker.controller;
     navigator.serviceWorker.register('sw.js').then(reg=>{
@@ -653,5 +659,6 @@ if('serviceWorker'in navigator){
   });
 }
 </script>
+<script src="./maj.js"></script>
 </body>
 </html>

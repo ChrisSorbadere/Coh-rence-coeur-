@@ -1,0 +1,18 @@
+{
+  "appId": "io.github.chrissorbadere.coherence",
+  "appName": "Cohérence",
+  "webDir": "www",
+  "backgroundColor": "#070B1E",
+  "android": {
+    "allowMixedContent": false
+  },
+  "plugins": {
+    "SystemBars": {
+      "style": "DARK"
+    },
+    "LiveUpdate": {
+      "readyTimeout": 10000,
+      "autoDeleteBundles": true
+    }
+  }
+}
